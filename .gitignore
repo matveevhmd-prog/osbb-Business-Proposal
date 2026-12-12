@@ -3,4 +3,6 @@
 __pycache__/
 *.db
 data/google_token.json
+graphify-out/cache/
+graphify-out/.graphify_*
 
