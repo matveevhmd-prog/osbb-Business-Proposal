@@ -1,0 +1,1 @@
+{ "name": "prompt-master", "version": "0.1.0", "description": "Кнопка Prompt Master біля поля вводу: переписує чорновий промпт у сильний перед відправкою.", "license": "MIT", "types": "./types/index.d.ts" }
