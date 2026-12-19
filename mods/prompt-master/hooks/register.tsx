@@ -49,10 +49,30 @@ export const register: Register = on => {
     return next(e)
   }).catch(($, e, next) => next(e))
 
-  // AbovePrompt is drawn on every surface (terminal, desktop, vscode, mobile);
-  // BesidePrompt is terminal/desktop only, so the button lives here.
+  // BesidePrompt (terminal, desktop) is the slot next to the prompt box.
+  // AbovePrompt is drawn on every surface, so it covers vscode and mobile only,
+  // to avoid two buttons where both slots draw.
+  on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
+    if (e.props.maxColumns < 22) {
+      return next(e)
+    }
+
+    const isActive = await read($, isOn)
+    const { Box, Button } = $.ui.resolve(e)
+
+    return (
+      <Box>
+        <Button
+          key="pm"
+          label={isActive ? '✦ Prompt Master: ON' : '✦ Prompt Master: OFF'}
+          onPress={() => update($, isOn, v => !v)}
+        />
+      </Box>
+    )
+  })
+
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (e.props.hasSurvey) {
+    if (e.props.hasSurvey || e.surface === 'terminal' || e.surface === 'desktop') {
       return next(e)
     }
 
