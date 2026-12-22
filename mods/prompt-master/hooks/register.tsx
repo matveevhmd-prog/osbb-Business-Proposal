@@ -13,12 +13,33 @@ Rules:
 - Add NO steps, constraints, deliverables, checks or format requirements that the draft does not state or clearly imply. Where the draft is silent, leave the section out.
 - Be concise. Zero fluff. If the draft is already strong, return it nearly unchanged.`
 
+const SEND = 'Відправити цю версію'
+const ORIGINAL = 'Відправити мій оригінал'
+const CANCEL = 'Не відправляти'
+
+// Submissions no person typed: never rewritten, never asked about.
+const AUTOMATIC: readonly string[] = [
+  'task-notification',
+  'scheduled-trigger',
+  'peer',
+  'peer-send-message',
+  'plugin',
+  'projects-relay',
+  'channel',
+  'coordinator',
+  'observer',
+  'observer-activity',
+  'auto-continuation',
+  'slack-ping',
+]
+
 export const register: Register = on => {
   on('prompt.submit', async ($, e, next) => {
     const text = e.text.trim()
     const isSkipped =
       e.command !== undefined ||
       e.isMeta === true ||
+      AUTOMATIC.includes(e.origin.kind) ||
       text.length < 12 ||
       text.startsWith('/') ||
       text.startsWith('!') ||
@@ -28,26 +49,70 @@ export const register: Register = on => {
       return next(e)
     }
 
-    try {
-      const r = await $.model.complete({
-        model: 'sonnet',
-        system: SYSTEM,
-        prompt: `<draft>\n${text}\n</draft>`,
-        maxTokens: 2000,
-        timeoutMs: 30000,
-      })
-
-      if (r.isAnswered && r.text.trim().length > 0) {
-        $.ui.toast('Prompt Master: промпт переписано')
-        return next({ ...e, text: r.text.trim() })
-      }
-    } catch {
-      // fall through to the original text
+    // A leading dot sends the text as typed: the way out where no button is drawn.
+    if (text.startsWith('.')) {
+      return next({ ...e, text: text.slice(1).trim() })
     }
 
-    $.ui.toast('Prompt Master: не вдалося, відправлено оригінал')
-    return next(e)
-  }).catch(($, e, next) => next(e))
+    let version = ''
+    let comment = ''
+
+    // Nothing enters the session until the person picks it in the dialog.
+    while (true) {
+      const revision = comment
+        ? `\n<previous_version>\n${version}\n</previous_version>\n<user_comment>\n${comment}\n</user_comment>\nApply the user's comment to the previous version.`
+        : ''
+
+      let rewritten = ''
+      try {
+        const r = await $.model.complete({
+          model: 'sonnet',
+          system: SYSTEM,
+          prompt: `<draft>\n${text}\n</draft>${revision}`,
+          maxTokens: 2000,
+          timeoutMs: 30000,
+        })
+        rewritten = r.isAnswered ? r.text.trim() : ''
+      } catch {
+        // no rewrite: the dialog below says so
+      }
+
+      let answer = ''
+      try {
+        answer = rewritten
+          ? await $.ui.ask(`Переписаний промпт:\n\n${rewritten}\n\nВідправити?`, {
+              header: 'Prompt',
+              options: [SEND, ORIGINAL, CANCEL],
+            })
+          : await $.ui.ask('Не вдалося переписати промпт. Відправити твій оригінал?', {
+              header: 'Prompt',
+              options: [ORIGINAL, CANCEL],
+            })
+      } catch {
+        return {
+          drop: `Prompt Master: не відправлено, підтвердження не отримано.\n\nПереписана версія:\n${rewritten || '(немає)'}\n\nТвоя чернетка:\n${text}\n\nЩоб відправити без переписування, постав крапку на початку.`,
+        }
+      }
+
+      if (answer === ORIGINAL) {
+        return next(e)
+      }
+      if (answer === SEND && rewritten) {
+        return next({ ...e, text: rewritten })
+      }
+      if (answer === CANCEL || !answer.trim()) {
+        return { drop: `Prompt Master: не відправлено. Твоя чернетка:\n${text}` }
+      }
+
+      // Free text under "Other" is a comment: rewrite again and show again.
+      version = rewritten || version
+      comment = answer.trim()
+    }
+  }).catch(($, e, next) =>
+    next.called
+      ? next(e)
+      : { drop: `Prompt Master: помилка мода, не відправлено. Постав крапку на початку, щоб відправити як є. Твоя чернетка:\n${e.text}` },
+  )
 
   // BesidePrompt (terminal, desktop) is the slot next to the prompt box.
   // AbovePrompt is drawn on every surface, so it covers vscode and mobile only,
