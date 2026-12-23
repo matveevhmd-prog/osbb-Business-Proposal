@@ -1,0 +1,11 @@
+{
+  "name": "osbb-mods",
+  "owner": { "name": "matveevhmd-prog" },
+  "plugins": [
+    {
+      "name": "prompt-master",
+      "source": "./mods/prompt-master",
+      "description": "Переписує чорновий промпт у сильний і показує його перед відправкою."
+    }
+  ]
+}
